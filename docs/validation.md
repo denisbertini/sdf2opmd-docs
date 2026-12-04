@@ -94,6 +94,6 @@ writeup is `REPORT.md` in the repository.
 ??? note "What the gates deliberately do *not* check"
     The gates validate what is converted. Blocks in the skip list
     (`run_info`, `cpu/…`, stations, stitched tensors — see
-    [FAQ](faq.md#coverage--limitations-v1)) are compared only at "was it skipped and
+    [FAQ](faq.md#coverage-limitations-v1)) are compared only at "was it skipped and
     reported" level. Physics data — fields, grids, species arrays, ids —
     are fully gated.
