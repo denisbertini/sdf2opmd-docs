@@ -1,0 +1,58 @@
+site_name: sdf2opmd
+site_description: Fast, physics-validated converter from EPOCH SDF dumps to openPMD (ADIOS2 BP5)
+site_url: https://denisbertini.github.io/sdf2opmd-docs/
+repo_url: https://github.com/denisbertini/sdf2opmd
+edit_uri: https://github.com/denisbertini/sdf2opmd-docs/edit/main/docs/
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: blue grey
+      accent: indigo
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - scheme: slate
+      primary: blue grey
+      accent: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - content.code.copy
+    - toc.follow
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.arithmatex:
+      generic: true
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - js/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+
+nav:
+  - Home: index.md
+  - Quickstart: quickstart.md
+  - Data model & units: mapping.md
+  - Command line: cli.md
+  - Converting a run: converting.md
+  - Validation: validation.md
+  - HPC playbook: hpc.md
+  - FAQ & limitations: faq.md
