@@ -1,83 +1,78 @@
 # FAQ & limitations
 
-## Symptoms and fixes
+## Messages and what to do
 
 ??? question "no .sdf files found"
-    The `-p` / `-g` / `-f` selection matched nothing: relative path vs cwd,
-    or the glob quotes were eaten by the shell (`-g '00*.sdf'`, always
-    single-quoted). `sdf2opmd --info -p DIR` shows what would be picked.
+    Your `-p` / `-g` / `-f` picked nothing. Check the path, and quote the
+    pattern: `-g '00*.sdf'`. `sdf2opmd --info -p DIR` shows what would be
+    picked.
 
 ??? question "--shards must divide the rank count"
-    Ranks/`--shards` must be an integer: 128 ranks allow `--shards` 1, 2, 4,
-    8, …; 96 ranks also allow 3, 6, 12. Typical: `--shards` = number of
-    nodes when the job is full-node.
+    ranks ÷ `--shards` must be a whole number. 128 ranks work with 1, 2, 4,
+    8…; 96 also with 3, 6, 12. Typical choice: `--shards` = number of nodes.
 
-??? question "the series landed inside my data directory"
-    `-o` defaults to `-p`. Pass `-o` explicitly; to redo cleanly, remove the
-    stray `simData_*.bp` directories from the input dir.
+??? question "the series ended up inside my data folder"
+    `-o` defaults to `-p`. Pass `-o` explicitly. Clean up by deleting the
+    stray `simData_*.bp` folders from the input directory.
 
 ??? question "note: skipped block 'run_info' / 'cpu/...' on every file"
-    Expected on stderr-free stdout: SDF internal bookkeeping (run header
-    echo, per-CPU split metadata), not physics data. The same holds for
-    `stations`, data blocks, and stitched/contiguous tensor blocks.
+    Normal. These are SDF bookkeeping blocks (run header echo, per-CPU
+    split data), not physics. Same for `stations`, data blocks and
+    stitched tensor blocks.
 
 ??? question "note: species 'x': unsupported point mesh datatype N; positions skipped"
-    A particle array uses an SDF datatype outside the supported set (r4/r8,
-    i4/i8, u1–u8 are supported). Only the affected array is skipped, the
-    rest of the species converts; if you hit this on real data, open an
-    issue with the file — the block type is logged by name.
+    One particle array uses a datatype outside the supported set (r4/r8,
+    i4/i8, u1–u8 work). Only that array is skipped; the rest of the
+    species is converted. If this hits real data, open an issue and
+    include the file — the message already names the block.
 
-??? question "job seems stuck right after `srun` starts"
-    Look at the log before acting: healthy runs print `shard k: N file(s),
-    X GiB` plan lines within seconds, then `converting ...` continuously.
-    Output is line-buffered — genuine failures print an `sdf2opmd:` error.
-    Do not cancel on silence alone; check `sacct` state and MaxRSS (a run
-    that touched data shows hundreds of MB per rank).
+??? question "the job seems stuck right after srun starts"
+    Look at the log before acting. A healthy run prints `shard k: N
+    file(s), X GiB` within seconds, then `converting ...` continuously.
+    A dead run prints a line starting with `sdf2opmd:`. Check `sacct`
+    too: a run that moved data shows hundreds of MB per rank. Never
+    cancel just because it is quiet.
 
-??? question "validation printed PASS — but is it my series?"
-    Check the job's `== config:` header and the iteration count against
-    your dump count *before* believing it. See
-    [Validation](validation.md#reading-a-verdict-like-a-scientist).
+??? question "the validator said PASS — but did it check MY series?"
+    Read the `== config:` header and compare the iteration count with your
+    number of dumps before believing anything. See
+    [Validation](validation.md#how-to-trust-a-pass-read-this-twice).
 
-??? question "`mpirun` inside a Slurm job / container misbehaves"
-    Use exactly one `srun` step from the batch script; convert many dumps
-    with `--shards` instead of clever multi-step schemes.
-    [HPC playbook](hpc.md) has the measured failure modes.
+??? question "mpirun inside a Slurm job or container misbehaves"
+    Use exactly one `srun` step from the batch script, and handle many
+    files with `--shards`. The measured failure modes are on the
+    [HPC playbook](hpc.md) page.
 
-## Coverage & limitations (v1)
+## What is converted, what is not (v1)
 
-* **Converted:** `plain_mesh`, `plain_variable`, `point_mesh`,
-  `point_variable`, `constant`, `namevalue`, mesh/species/material
-  references — i.e. all physics content of standard EPOCH dumps, 1D–3D.
-* **Reported & skipped:** `run_info`, `cpu_split` (`cpu/…`), `stations`,
-  data blocks, stitched/contiguous tensors. Skips are printed per file,
-  never silent.
-* **`particlePatches`** (grid-decomposed particle metadata for in-situ
-  style tiled reading) is not emitted; particle data is one contiguous
-  chunk per iteration, which is valid openPMD and what analysis tools read
-  today. Reconstruction from the SDF point-mesh grid indices is on the
-  roadmap.
-* **Datatypes are preserved, never converted** — there is no
-  `--dtype`/downsampling yet (roadmap); convert subsets (`-m`, `-s`, `-f`)
-  to control size.
-* **Momenta stay EPOCH-normalized** ($p/m_ec$) — by design, for bit-
-  exactness; see [Data model & units](mapping.md).
-* Single-file openPMD output beyond `file`-based encoding (one iteration
-  per dump) is not exposed; BP5 per-iteration directories are the unit of
-  parallelism and integrity checking.
+* **Converted:** meshes, fields, particle point-data, constants,
+  name-values — that is all physics content of normal EPOCH dumps, in
+  1D–3D.
+* **Skipped, with a printed note:** `run_info`, `cpu_split` (`cpu/…`),
+  `stations`, data blocks, stitched/contiguous tensors.
+* **`particlePatches`** (a fine-grained particle layout for tiled in-situ
+  style reading) is not written. Particles come as one block per
+  iteration, which is valid openPMD and what analysis tools read today.
+* **Datatypes are kept, never converted.** There is no `--dtype` or
+  downscaling option (yet). To get less data out, convert fewer
+  quantities (`-m`, `-s`, `-f`).
+* **Momenta stay EPOCH-normalized** ($p/m_ec$) — on purpose, so that
+  bit-exactness holds. See [Data model & units](mapping.md).
+* Output is file-based: one iteration folder per dump. Other encodings are
+  not offered.
 
 ## Roadmap
 
-* `particlePatches` reconstruction from point-mesh grid indices
-* `cpu_split`-aware reading (large dumps produced in split-CPU runs)
-* stitched tensor and material blocks
-* optional `--dtype` upconversion and spatial downsampling filters
+* `particlePatches` reconstruction from the SDF grid indices
+* reading `cpu_split` dumps (large runs saved in CPU-split mode)
+* stitched tensor blocks and materials
+* optional `--dtype` upscaling and spatial downsampling
 
-## Getting help
+## Need help?
 
-Issues with a sample dump (or `sdf2opmd --info` output of it) and the exact
-command line go to <https://github.com/denisbertini/sdf2opmd/issues>. The
-full campaign report — validation gates passed, benchmark numbers, failure
-post-mortems that shaped this documentation — is
-[`REPORT.md`](https://github.com/denisbertini/sdf2opmd/blob/main/REPORT.md)
-in the repository.
+Open an issue at <https://github.com/denisbertini/sdf2opmd/issues> with
+three things: the exact command line, the error text, and — if a file is
+involved — the output of `sdf2opmd --info` for it. The full campaign
+report (all tests, speed numbers, post-mortems of failed jobs that shaped
+this documentation) is
+[`REPORT.md`](https://github.com/denisbertini/sdf2opmd/blob/main/REPORT.md).

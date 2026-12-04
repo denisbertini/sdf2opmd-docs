@@ -1,65 +1,63 @@
 # Command line
 
 ```
-sdf2opmd -p DIR [-o OUT] [-f A.sdf:B.sdf | -g GLOB] [selection & output options]
+sdf2opmd -p DIR [-o OUT] [-f A.sdf:B.sdf | -g GLOB] [more options]
 ```
 
-`sdf2opmd` is an MPI program: launch it with `mpirun`/`srun` (1–128+ ranks);
-with `--info` a single rank is enough.
+`sdf2opmd` is an MPI program: start it with `mpirun` or `srun`. Only
+`--info` needs a single rank.
 
-## Selecting input
+## What to read
 
-| flag | meaning |
+| option | meaning |
 | :--- | :--- |
-| `-p, --dir DIR` | directory containing `.sdf` dumps |
-| `-f, --files A:B:C` | explicit colon-separated file list (default: every `*.sdf` in `--dir`, sorted) |
-| `-g, --pattern GLOB` | glob filter on the `--dir` scan, e.g. `'0[0-9]0.sdf'` |
+| `-p, --dir DIR` | folder with the `.sdf` dumps |
+| `-f, --files A:B:C` | only these files (colon between names). Default: all `*.sdf` in `--dir`, sorted |
+| `-g, --pattern GLOB` | pick files by pattern, e.g. `'0[0-9]0.sdf'`. Quote it! |
 
-File selection is deterministic — every rank computes the same list — which
-is what lets all ranks cooperate on each dump and split long campaigns
-without any coordination overhead.
+Every rank computes the same file list, so ranks can work together without
+extra coordination.
 
-## Selecting content
+## What to keep
 
-| flag | meaning |
+| option | meaning |
 | :--- | :--- |
-| `-m, --fields IDS` | colon-separated **exact SDF field ids** to keep (default: all). `ex:ey:bz:rho` |
-| `-s, --species NAMES` | colon-separated **exact species names** to keep (default: all) |
+| `-m, --fields IDS` | only these fields, exact SDF names, colon between: `ex:ey:bz:rho`. Default: all |
+| `-s, --species NAMES` | only these species, exact names. Default: all |
 
-Filters shrink the output; they never touch the values of what is kept.
+Filters only throw things away. They never change the values that stay.
 
-## Output
+## Where the output goes
 
-| flag | meaning |
+| option | meaning |
 | :--- | :--- |
-| `-o, --outdir DIR` | series directory. **Defaults to `--dir`** — always pass it explicitly |
-| `-n, --name PATTERN` | iteration file pattern, must contain `%T` (= EPOCH step); default `simData_%04T.bp`. The extension selects the engine (`.bp` → ADIOS2; others per your openPMD-api build) |
-| `--author STR` / `--machine STR` | openPMD provenance attributes (`author` on the series, `machine` in `software`) |
-| `--engine JSON` | raw ADIOS2 engine config fragment, e.g. `{"ProfileUnits":"Microseconds"}` (advanced tuning; passed through to the BP5 writer) |
+| `-o, --outdir DIR` | output folder. **Default is `--dir` — your data folder!** Always pass `-o` |
+| `-n, --name PATTERN` | file pattern, must contain `%T` (= the EPOCH step). Default: `simData_%04T.bp`. The ending picks the format (`.bp` = ADIOS2) |
+| `--author STR` / `--machine STR` | who/where attributes written into the series |
+| `--engine JSON` | raw ADIOS2 engine settings, for experts only |
 
-## Behaviour & diagnostics
+## Running and checking
 
-| flag | meaning |
-| :--- | :--- |
-| `--info` | print the block inventory (meshes, fields, species, constants, skipped blocks) of the selected files and exit without converting |
-| `--shards K` | run K **independent worker groups** inside one launch; K must divide the rank count. Each group = its own MPI sub-world with zero cross-group communication, converting a size-balanced (greedy LPT) slice of the dump list. The throughput mode for many-dump campaigns — see [HPC playbook](hpc.md) |
-| `--quiet` | suppress per-file notes (skipped-block lines, sizes); timings still print |
+| option | meaning |
+| :--- | ---|
+| `--info` | print what the selected files contain (meshes, fields, species, constants, skipped blocks) and stop. Nothing is written |
+| `--shards K` | run K separate worker groups inside one launch. K must divide the rank count. Each group converts its own share of the files (big files spread evenly) without talking to the others. This is the fast mode for many files — see [HPC playbook](hpc.md) |
+| `--quiet` | no per-file notes. Summary lines still print |
 
-At the end of each (sub-)world run:
+At the end you get lines like:
 
 ```
 sdf2opmd timing over 100 file(s): total 570.7 s [metadata 0.0 s | data reads 16.4 s | engine flush 5.5 s] (5.7 s/file)
 sdf2opmd memory: peak RSS/rank 1807 MiB (max over 32 rank(s), mean 1187 MiB)
 ```
 
-With `--shards K>1` each group additionally prints its work plan at start —
-`shard 2: 25 file(s), 44.2 GiB` — which doubles as the "the job is alive and
-balanced" signal in batch logs.
+With `--shards K>1` each group also prints its share at the start, e.g.
+`shard 2: 25 file(s), 44.2 GiB`. In batch logs this doubles as the
+"the job is alive and the work is balanced" signal.
 
-## Exit codes & failure style
+## Exit code
 
-`0` on success. A real problem prints a line beginning `sdf2opmd:` (bad
-flags, unreadable file, short write) and aborts the MPI job — failures are
-loud, never partial-silent. Skipped SDF blocks are `note:` lines and do not
-affect the exit code; see [FAQ & limitations](faq.md) for what can be
-skipped and why.
+`0` = fine. A real problem prints a line starting with `sdf2opmd:` and
+stops the job — failures are loud, never quiet. Lines starting with `note:`
+mark skipped SDF bookkeeping blocks; they are normal and do not change the
+exit code. See [FAQ & limitations](faq.md).

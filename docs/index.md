@@ -1,94 +1,89 @@
 # sdf2opmd
 
-**sdf2opmd** converts [EPOCH](https://github.com/epochpic/epoch) simulation
-dumps (`.sdf`, the [Self-Describing Format](https://wwarwick.github.io/www-sdf/))
-into the community-standard [openPMD](https://www.openpmd.org) format written
-through ADIOS2 BP5. Your EPOCH runs then load directly in the modern openPMD
-tool chain — **openpmd-api (Python), openPMD-viewer, yt, VisualPIC,
-ParaView** — with no merge step and no post-processing glue.
+**sdf2opmd** converts [EPOCH](https://github.com/epochpic/epoch) output files
+(`.sdf` dumps) into the standard [openPMD](https://www.openpmd.org) format
+(ADIOS2 BP5). After the conversion you can open your run with standard
+tools: **openpmd-api (Python), openPMD-viewer, yt, VisualPIC, ParaView**.
+No extra steps, no custom reader code.
 
-It is a single MPI program built for production Particle-in-Cell output:
-multi-gigabyte 1D–3D dumps are streamed in parallel over MPI-IO into **one
-self-describing iteration file per dump**, reaching ~1 GB/s aggregate on
-Lustre with embarrassingly parallel worker groups.
+It is one MPI program made for big runs. It reads multi-gigabyte 1D–3D
+dumps with many ranks at once and writes **one output file per dump**.
+On a Lustre filesystem it reaches about 1 GB/s.
 
-!!! tip "Never silently wrong"
-    Every value is written **bit-for-bit as EPOCH stored it** (float32 stays
-    float32, int64 ids stay int64), and the repository ships two independent
-    validation gates — element-wise bit-exactness and end-to-end physics
-    invariants — that turn "I trust the converter" into "I measured it".
-    A real 100-dump, 350 GB laser-wakefield campaign passed **100/100 on
-    both**.
+!!! tip "Nothing is changed, nothing is hidden"
+    Every number is written **exactly as EPOCH stored it**. float32 stays
+    float32. Particle ids stay integer. And the tool ships with two test
+    programs that *prove* the output matches the input, instead of asking
+    you to trust it. In a real 100-dump laser-wakefield run (350 GB),
+    both tests passed on **100 of 100** checkpoints.
 
-## Why convert at all?
+## Why convert?
 
-| without conversion | with the openPMD series |
+| without conversion | after conversion |
 | :--- | :--- |
-| custom SDF readers per tool, or EPOCH's own plotter | one standard format, every openPMD-aware tool |
-| per-file Python loops, single core, gigabytes through one process | MPI-parallel streaming conversion, ~1 GB/s on the cluster |
-| grid/stagger conventions implicit in EPOCH | explicit `grid_spacing` / `position` metadata, Yee staggering machine-readable |
-| "did the converter drop something?" unverifiable | rtol-0 + physics-invariant gates with printed verdicts |
+| only EPOCH tools or custom readers can open the data | every openPMD tool can open it |
+| slow Python loops, one CPU core | parallel MPI conversion, ~1 GB/s |
+| grid offsets and Yee staggering live only in your head | they are saved as machine-readable metadata |
+| "did something get lost?" — you cannot check | two test programs print PASS or FAIL |
 
-## What you are guaranteed
+## What you get
 
-* **Bit-exact physics data** — no rescaling, no dtype changes, no hidden
-  transposes; validated to rtol = 0 against the originals.
-* **Geometry exactly preserved** — `grid_spacing`, `grid_global_offset`,
-  axis labels, non-uniform axes, and the Yee sub-cell stagger of every field,
-  translated into the standard openPMD mesh `position` (cell-centred fields
-  get the ½-cell offsets, node-centred get 0) so visualization places fields
-  correctly.
-* **Units documented, never altered** — EPOCH stores SI values, so
-  `unitSI = 1.0` is declared and the openPMD `unitDimension` is filled for
-  known records (E, B, J, ρ, position, momentum, velocity, mass). The raw SDF
-  unit strings and stagger codes ride along as `sdf_*` attributes.
-* **Nothing dropped quietly** — every SDF block is converted or reported and
-  skipped with a one-line note.
+* **Exact numbers.** The tool never rescales or rounds anything.
+* **Correct geometry.** Grid spacing, offsets, axis labels and the Yee
+  half-cell shifts of each field are saved, so tools draw fields at the
+  right place.
+* **Clear units.** EPOCH data is SI, so the tool writes `unitSI = 1.0`
+  and fills the openPMD unit dimensions for known records (E, B, J, ρ,
+  position, momentum, velocity, mass). The original SDF unit strings are
+  kept as `sdf_*` attributes.
+* **No silent data loss.** Every block in the SDF file is either converted
+  or reported with one line of text.
 
-??? warning "The one physics trap: EPOCH momenta are normalized"
-    EPOCH stores per-macroparticle momentum as $u = p / (m_e c)$, and
-    sdf2opmd keeps those values **unchanged**. So compute
-    $\gamma = \sqrt{1 + p_x^2 + p_y^2 + p_z^2}$ directly, and multiply by
-    $m_e c = 2.731\times10^{-10}$ kg m/s only if you need SI momentum.
-    Details in [Data model & units](mapping.md).
+??? warning "One trap to know: EPOCH momenta are normalized"
+    EPOCH saves particle momentum as $u = p / (m_e c)$, not in SI.
+    sdf2opmd keeps the values exactly as they are. So:
 
-## 60-second tour
+    $$\gamma = \sqrt{1 + p_x^2 + p_y^2 + p_z^2}$$
+
+    works directly. Only multiply by $m_e c = 2.731\times10^{-10}$ kg m/s
+    if you want SI momentum. See [Data model & units](mapping.md).
+
+## One minute tour
 
 ```sh
-# inspect what a dump contains (no conversion)
+# look inside one dump, change nothing
 sdf2opmd --info -p /path/to/epoch_run -f 0000.sdf
 
-# convert a whole run with 48 ranks
+# convert a whole run with 48 MPI ranks
 mpirun -n 48 sdf2opmd -p /path/to/epoch_run -o /path/to/series
 
-# verify every number against the SDF originals
+# check every number against the original SDF files
 python3 bench/epoch-lwfa/validate_conversion.py --sdf-dir /path/to/epoch_run \
     --series /path/to/series
 ```
 
 ```python
 import openpmd_api as io
-series = io.Series("/path/to/series", io.Access.read_only)   # the directory
-it = series.iterations[200]              # key = EPOCH step number
-Ex = it.meshes["E"]["x"]                 # Yee stagger in Ex.position
-px = it.particles["electron"]["momentum"]["x"]   # u = p/(m_e c)
+series = io.Series("/path/to/series", io.Access.read_only)  # give the folder
+it = series.iterations[200]              # 200 = the EPOCH step number
+Ex = it.meshes["E"]["x"]                 # field, Yee shift in Ex.position
+px = it.particles["electron"]["momentum"]["x"]   # u = p/(m_e c), see above
 ```
 
-## Where to go next
+## Which page do I need?
 
-| you want to… | go to |
+| you want to… | read |
 | :--- | :--- |
 | build it and convert your first run | [Quickstart](quickstart.md) |
-| understand the EPOCH→openPMD data model and units | [Data model & units](mapping.md) |
-| full option reference | [Command line](cli.md) |
-| convert a big campaign on a cluster | [Converting a run](converting.md), [HPC playbook](hpc.md) |
-| prove the output correct | [Validation](validation.md) |
-| fix an odd message or check limits | [FAQ & limitations](faq.md) |
+| know where each EPOCH quantity ends up | [Data model & units](mapping.md) |
+| see every command-line option | [Command line](cli.md) |
+| convert a large run, step by step | [Converting a run](converting.md) |
+| run it on a cluster | [HPC playbook](hpc.md) |
+| prove the output is correct | [Validation](validation.md) |
+| fix a strange message, check limits | [FAQ & limitations](faq.md) |
 
-## Provenance
+## Where the code is
 
-Converter source: <https://github.com/denisbertini/sdf2opmd>. The full
-LRZ-Orion campaign report (validation gates, benchmark table: shards
-**1058 MB/s** vs single-world 426 vs striped 267) ships as `REPORT.md` in
-the repository. These pages are its user-facing counterpart: everything here
-describes behavior verified against the source and the campaign.
+Source code: <https://github.com/denisbertini/sdf2opmd>. The campaign report
+with all test results and speed numbers is `REPORT.md` in that repository.
+These pages describe only behavior that was built, run and tested.

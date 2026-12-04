@@ -1,48 +1,49 @@
 # HPC playbook
 
-Everything measured while converting a 350 GB, 100-dump LWFA campaign on
-LRZ Orion (4 nodes × 32 ranks, Lustre, OpenMPI-in-container via Apptainer).
-Site-specific commands, site-agnostic rules.
+Everything here was measured while converting a 350 GB, 100-dump campaign
+on LRZ Orion (4 nodes × 32 ranks, Lustre, OpenMPI in a container). The
+commands are site-specific; the rules are not.
 
-## The one architecture rule: a single launcher step
+## One rule above all: a single launcher step
 
-Convert a campaign with **one `srun` step**; everything inside one MPI
-launch. Three failure modes, all measured, motivate this:
+Convert the whole campaign with **one `srun` step**. Everything stays
+inside one MPI launch. We measured the alternatives; they fail:
 
-| scheme tried | what happened |
+| what we tried | what happened |
 | :--- | :--- |
-| nested `mpirun` per node inside the container | launcher cannot spawn cross-node daemons from inside the container — dead |
-| concurrent per-node `srun` steps | the step scheduler co-located the steps on the batch node and the allocator cancelled the rest |
-| **one step, `--shards` inside the binary** | works; this is the design |
+| `mpirun` per node inside the container | the launcher cannot start cross-node daemons from inside a container — dead |
+| several `srun` steps, one per node | the scheduler put the steps all on the batch node and cancelled the rest |
+| **one step + `--shards` inside the program** | works — this is the design |
 
-`--shards K` carves the launch into K independent MPI sub-worlds (K must
-divide the rank count; with one `srun` task-per-core placement, one group
-per node). Each group converts its own **byte-balanced** slice of the dump
-list — big dumps are spread across groups by greedy longest-processing-time
-assignment computed in the binary. Zero cross-group communication; every
-group prints its plan (`shard 2: 25 file(s), 44.2 GiB`) and timings.
+`--shards K` splits the launch into K separate MPI groups (K must divide
+the rank count; with a full-node job that is one group per node). Each
+group gets its own fair share of the files — big files are spread across
+groups by a planner inside the program — and never talks to the other
+groups. Each group prints its share at the start:
+`shard 2: 25 file(s), 44.2 GiB`.
 
-## Measured throughput (same ~107 GB of data, 4 nodes, cold cache)
+## Measured speed (same ~107 GB, 4 nodes, cold cache)
 
-| scheme | aggregate | note |
+| mode | speed | note |
 | :--- | :--- | :--- |
-| `--shards 4` (one group per node) | **1058 MB/s** | production mode |
-| single world (128 ranks cooperating per dump) | 426 MB/s | simplest; also the mode for single dumps that exceed one node's RAM |
-| single world + forced 16-stripe Lustre directory | 267 MB/s | **striping hurts BP5** — leave directory striping default |
+| `--shards 4` (one group per node) | **1058 MB/s** | use this |
+| one group, 128 ranks per dump | 426 MB/s | simplest; also the mode for dumps too big for one node |
+| one group + forced Lustre striping | 267 MB/s | **striping makes it slower** — leave striping alone |
 
-## Sizing rules
+## Sizing
 
-* **Ranks per dump/group:** cores-per-node is plenty (32 measured; the read
-  is an MPI-IO subarray fast path, it saturates before the cores do).
-* **Memory per rank:** ≈ largest dump ÷ ranks in its group. Measured:
-  17 GB dump / 32 ranks → 1.8 GiB/rank peak. A dump bigger than group RAM
-  ⇒ fewer shards, bigger groups (single world spans nodes for exactly this).
-* **Node count:** `nodes ≈ total_bytes / (260 MB/s × target_seconds)` is a
-  safe lower bound; expect ~1 GB/s aggregate at 4 nodes on Lustre.
-* **Files far fewer than groups?** Empty shards skip cleanly; balance is by
-  bytes, and the LPT plan prints what each group got.
+* **Ranks per group:** the cores of one node (32 worked; more does not
+  help).
+* **Memory per rank:** biggest dump ÷ ranks in the group. Measured:
+  17 GB dump / 32 ranks → 1.8 GiB per rank. If one dump is bigger than a
+  group's memory, use fewer, bigger groups (`--shards 1` spans all nodes).
+* **How many nodes:** a safe estimate is
+  `nodes ≈ total_bytes ÷ (260 MB/s × wanted_seconds)`. Expect ~1 GB/s
+  total with 4 nodes on Lustre.
+* **Fewer files than groups?** Empty groups idle out cleanly; sharing is
+  by bytes, and the plan lines show what each group got.
 
-## Worked submission (containers)
+## A full submission (containers)
 
 ```bash
 #!/bin/bash
@@ -64,23 +65,24 @@ srun --mpi=pmix --ntasks=128 --ntasks-per-node=32 --label \
 echo "iterations: $(find "$O" -maxdepth 1 -name '*.bp' | wc -l) / $N"
 ```
 
-Checklist encoded here: build the converter **inside the same container**
-used to run it; `APPTAINER_CONFIGDIR=/tmp/$USER` (cold-cache squashfs/mount
-failures on shared HOME otherwise); `--label` so interleaved per-group
-output is attributable; final `find | wc -l` is the hard completeness check.
+Why each detail is there: build the program **inside the same container**
+you run it in; `APPTAINER_CONFIGDIR=/tmp/$USER` avoids slow or failing
+container mounts from a shared home; `--label` shows which group wrote
+each line; the last line is a hard completeness check, printed by the
+script itself.
 
-## Operational lessons (each cost a failed job)
+## Lessons (each one cost a failed job)
 
-1. **Never `timeout` inside a step.** A per-rank timer that fires SIGTERMs
-   one container, srun reports "one task exited, rest terminated", PMIx
-   floods retry-limit errors — indistinguishable from a crash. Put any
-   ceiling **outside** `srun` (`timeout 3600 srun …` → clean `rc=124`).
-2. **Silence ≠ death, noise ≠ crash.** Output is line-buffered: plan lines
-   appear within seconds of the step starting. Judge liveness from those
-   lines and `sacct` state — `CANCELLED 0:15` means someone pulled the
-   plug, `FAILED` plus an `sdf2opmd:` line is a real error.
-3. **`sbatch` options go *before* the script path.** After it, `--export`
-   (and friends) are silently passed as script arguments; a validation gate
-   then runs on its defaults and passes over the wrong data.
-4. **Don't fight Lustre.** Default striping beat forced stripe counts by
-   4×; ADIOS2 BP5's own file/fragment layout already parallelizes.
+1. **Never put `timeout` inside a step.** A per-rank timer kills one
+   container, the launcher reports "one task died", and the MPI layer
+   fills the log with noise that looks like a crash. If you need a limit,
+   wrap the launcher: `timeout 3600 srun …` — one timer, clean exit 124.
+2. **Silence is not death; noise is not a crash.** Output appears line by
+   line: plan lines come within seconds. Decide from the log and from
+   `sacct`: `CANCELLED 0:15` = someone cancelled it; `FAILED` plus an
+   `sdf2opmd:` line = a real error.
+3. **In `sbatch`, options come BEFORE the script path.** After it,
+   `--export` and friends are passed to the script as plain text and are
+   ignored — your test then silently runs with defaults.
+4. **Do not fight Lustre.** Default striping beat forced stripe counts by
+   4×. BP5 already spreads its own files well.
