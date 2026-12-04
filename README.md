@@ -24,3 +24,7 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install mkdocs-material
 mkdocs serve        # http://127.0.0.1:8000
 ```
+
+## License
+
+Documentation text: GPL-3.0-only (see LICENSE). Copyright (c) 2026 Denis Bertini.
