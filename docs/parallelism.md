@@ -8,7 +8,7 @@ shows what happens on the nodes and when to use which.
 The simple mode (`--shards 1`, the default): every rank works on the same
 dump at the same time.
 
-![all ranks read one file together](assets/parallel-one-world.svg){ loading=lazy }
+![all ranks read one file together](assets/parallel-one-world.svg?v=2){ loading=lazy }
 
 Each rank reads its own **slice of bytes** directly from the file with
 MPI-IO — no rank ever holds the whole dump, and no data goes through rank
@@ -33,7 +33,7 @@ Many dumps is a different problem. `--shards K` splits the same launch
 into K **separate MPI groups**. Each group converts its own files, in
 parallel with the other groups, and never talks to them.
 
-![each shard converts its own files](assets/parallel-shards.svg){ loading=lazy }
+![each shard converts its own files](assets/parallel-shards.svg?v=2){ loading=lazy }
 
 Two details do the heavy lifting:
 
@@ -59,7 +59,7 @@ Two details do the heavy lifting:
 
 Measured on the same data, same 4 nodes, cold cache:
 
-![measured speeds](assets/parallel-speed.svg){ loading=lazy }
+![measured speeds](assets/parallel-speed.svg?v=2){ loading=lazy }
 
 ## 3. Which mode?
 
