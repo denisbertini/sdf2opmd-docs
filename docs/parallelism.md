@@ -76,18 +76,3 @@ Rule of thumb for resources:
 * memory per rank ≈ biggest dump ÷ ranks in the group;
 * nodes ≈ total bytes ÷ (260 MB/s × wanted seconds) as a safe floor —
   expect ~1 GB/s already at 4 nodes.
-
-## 4. Why not … ? (the alternatives we measured and dropped)
-
-!!! warning "These all failed on a real cluster"
-    * **`mpirun` per node inside the container:** the launcher cannot
-      start daemons across nodes from inside the container.
-    * **Several `srun` steps, one per node:** the scheduler placed them
-      badly and cancelled some.
-    * **A job array, one job per file:** launch overhead and filesystem
-      lockstep eat the gains.
-
-    The lesson, also on the [HPC playbook](hpc.md): **one step from the
-    launcher, parallelism inside the tool.** The scheduler only has to
-    get one thing right, and the tool — which knows file sizes — does the
-    splitting.
