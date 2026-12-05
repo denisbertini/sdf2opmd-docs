@@ -5,7 +5,7 @@
     <!-- bars: scale 0.5 px per MB/s -->
     <text x="185" y="86"  text-anchor="end" fill="#37474f">shards (4 groups)</text>
     <rect x="195" y="70"  width="529" height="26" rx="4" fill="#2e7d32"/>
-    <text x="716" y="88"  fill="#2e7d32" font-weight="600">1058 MB/s</text>
+    <text x="712" y="88"  text-anchor="end" fill="#ffffff" font-weight="600">1058 MB/s</text>
 
     <text x="185" y="141" text-anchor="end" fill="#37474f">one world (128 ranks)</text>
     <rect x="195" y="125" width="213" height="26" rx="4" fill="#3f51b5"/>
