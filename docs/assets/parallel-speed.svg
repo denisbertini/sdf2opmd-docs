@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 260" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <text x="410" y="26" text-anchor="middle" font-size="18" font-weight="600" fill="#263238">Measured speed, same 107 GB, 4 nodes, cold cache</text>
+
+  <g font-size="14">
+    <!-- bars: scale 0.5 px per MB/s -->
+    <text x="185" y="86"  text-anchor="end" fill="#37474f">shards (4 groups)</text>
+    <rect x="195" y="70"  width="529" height="26" rx="4" fill="#2e7d32"/>
+    <text x="716" y="88"  fill="#2e7d32" font-weight="600">1058 MB/s</text>
+
+    <text x="185" y="141" text-anchor="end" fill="#37474f">one world (128 ranks)</text>
+    <rect x="195" y="125" width="213" height="26" rx="4" fill="#3f51b5"/>
+    <text x="416" y="143" fill="#3f51b5" font-weight="600">426 MB/s</text>
+
+    <text x="185" y="196" text-anchor="end" fill="#37474f">one world + forced striping</text>
+    <rect x="195" y="180" width="134" height="26" rx="4" fill="#c62828"/>
+    <text x="337" y="198" fill="#c62828" font-weight="600">267 MB/s</text>
+  </g>
+  <text x="410" y="240" text-anchor="middle" font-size="13" fill="#607d8e">LRZ Orion, Lustre home layout — forcing Lustre striping makes BP5 slower, leave it default</text>
+</svg>

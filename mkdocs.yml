@@ -53,6 +53,7 @@ nav:
   - Data model & units: mapping.md
   - Command line: cli.md
   - Converting a run: converting.md
+  - Parallelism & speed: parallelism.md
   - Validation: validation.md
   - HPC playbook: hpc.md
   - FAQ & limitations: faq.md

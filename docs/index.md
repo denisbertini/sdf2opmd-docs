@@ -78,6 +78,7 @@ px = it.particles["electron"]["momentum"]["x"]   # u = p/(m_e c), see above
 | know where each EPOCH quantity ends up | [Data model & units](mapping.md) |
 | see every command-line option | [Command line](cli.md) |
 | convert a large run, step by step | [Converting a run](converting.md) |
+| understand why it is fast (with pictures) | [Parallelism & speed](parallelism.md) |
 | run it on a cluster | [HPC playbook](hpc.md) |
 | prove the output is correct | [Validation](validation.md) |
 | fix a strange message, check limits | [FAQ & limitations](faq.md) |
